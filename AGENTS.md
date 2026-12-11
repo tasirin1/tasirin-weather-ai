@@ -7,3 +7,4 @@
 - No local SDK/toolchain installs; builds via GitHub Actions.
 - Never commit secrets.
 - Stale weather data must be labelled stale; local observation wins.
+- Platform: Android 10+ (minSdk 29).

@@ -19,3 +19,6 @@ Planning stage (2026-12-11). Dataset first, then model v1, then app.
 - Stale data (>2h) is labelled stale, never presented as fresh
 - Local observation always wins over forecast
 - Probabilities always come with context
+
+## Platform
+- Android 10+ (minSdk 29)
