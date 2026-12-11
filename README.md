@@ -13,7 +13,7 @@ for any location, learned from local observations.
 - Output: corrected hourly rain probability, lightning risk, feels-like heat
 
 ## Status
-Planning stage (2026-12-11). Dataset first, then model v1, then app.
+Dataset v1 + model v1 done (2026-12-11). Android app v1 (minSdk 29): Open-Meteo hourly forecast, bundled experimental model-v1 shown beside raw probability (labelled experimental, not a verdict), hourly rain chart, 7-day calendar, local observations + CSV export, stale (>2h) label BASI.
 
 ## Honest rules
 - Stale data (>2h) is labelled stale, never presented as fresh
