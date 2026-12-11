@@ -34,26 +34,33 @@ class ChartView(ctx: Context) : View(ctx) {
         val data = hours.take(24)
         val w = width.toFloat(); val h = height.toFloat()
         val bw = w / data.size
+        // Legend lives in its own strip above the plot area so bar
+        // percent labels can never paint over it.
+        val plotTop = 80f; val plotBottom = h - 60f; val plotH = plotBottom - plotTop
+        p.textAlign = Paint.Align.LEFT; p.textSize = 30f
+        p.color = Color.rgb(33, 150, 243); c.drawText("■ Open-Meteo", 16f, 42f, p)
+        p.color = Color.rgb(255, 140, 0); p.textAlign = Paint.Align.RIGHT
+        c.drawText("■ Model v1", w - 16f, 42f, p)
+        p.textAlign = Paint.Align.LEFT
         // grid 0/50/100
         p.color = Color.LTGRAY; p.strokeWidth = 2f
-        for (g in listOf(0f, .5f, 1f)) c.drawLine(0f, h - 60 - g * (h - 120), w, h - 60 - g * (h - 120), p)
+        for (g in listOf(0f, .5f, 1f)) c.drawLine(0f, plotBottom - g * plotH, w, plotBottom - g * plotH, p)
         data.forEachIndexed { i, hr ->
             val raw = ((hr.pop ?: 0.0) / 100.0).coerceIn(0.0, 1.0)
             val mod = ((hr.modelPct ?: 0.0) / 100.0).coerceIn(0.0, 1.0)
             // raw Open-Meteo bar (blue), model bar (orange, narrower, in front)
             p.color = Color.rgb(33, 150, 243)
-            c.drawRect(i * bw + 2, (h - 60 - raw * (h - 120)).toFloat(), (i + 1) * bw - 2, h - 60, p)
+            c.drawRect(i * bw + 2, (plotBottom - raw * plotH).toFloat(), (i + 1) * bw - 2, plotBottom, p)
             p.color = Color.rgb(255, 140, 0)
-            c.drawRect(i * bw + bw * .3f, (h - 60 - mod * (h - 120)).toFloat(), i * bw + bw * .7f, h - 60, p)
+            c.drawRect(i * bw + bw * .3f, (plotBottom - mod * plotH).toFloat(), i * bw + bw * .7f, plotBottom, p)
             if (i % 3 == 0) {
-                p.color = Color.DKGRAY; p.textSize = 30f
+                p.color = Color.DKGRAY; p.textSize = 28f
                 c.drawText(hr.time.substringAfter('T').take(5), i * bw + 2, h - 15, p)
-                p.textSize = 28f
-                c.drawText("${(hr.pop ?: 0.0).toInt()}%", i * bw + 2, (h - 75 - raw * (h - 120)).toFloat(), p)
+                // Percent label above the bar, clamped below the legend strip.
+                val labelY = max(plotTop + 30f, (plotBottom - raw * plotH - 10).toFloat())
+                c.drawText("${(hr.pop ?: 0.0).toInt()}%", i * bw + 2, labelY, p)
             }
         }
-        p.color = Color.rgb(33, 150, 243); p.textSize = 32f; c.drawText("■ Open-Meteo", 20f, 45f, p)
-        p.color = Color.rgb(255, 140, 0); c.drawText("■ Model v1 (experimental)", w / 2, 45f, p)
     }
 }
 
@@ -85,8 +92,8 @@ class MainActivity : Activity() {
         calendar = TextView(this).apply { textSize = 16f; typeface = android.graphics.Typeface.MONOSPACE }; col.addView(calendar)
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        latInput = EditText(this).apply { hint = "lat"; setText(lat.toString()); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        lonInput = EditText(this).apply { hint = "lon"; setText(lon.toString()); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        latInput = EditText(this).apply { hint = "lat"; setText(fmtCoord(lat)); isSingleLine = true; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        lonInput = EditText(this).apply { hint = "lon"; setText(fmtCoord(lon)); isSingleLine = true; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
         row.addView(latInput); row.addView(lonInput); col.addView(row)
 
         col.addView(Button(this).apply { text = "Use my location"; setOnClickListener { useLocation() } })
@@ -97,21 +104,27 @@ class MainActivity : Activity() {
         } })
 
         col.addView(TextView(this).apply { text = "Observation now (local truth wins):"; textSize = 18f })
-        val obsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for (cond in listOf("Cerah", "Mendung", "Gerimis", "Hujan", "Hujan+petir")) {
-            obsRow.addView(Button(this).apply {
-                text = cond; textSize = 12f
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                setOnClickListener { saveObservation(cond) }
-            })
+        for (conds in listOf(listOf("Cerah", "Mendung", "Gerimis"), listOf("Hujan", "Hujan+petir"))) {
+            val obsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (cond in conds) {
+                obsRow.addView(Button(this).apply {
+                    text = cond; textSize = 14f; isSingleLine = true
+                    minWidth = 0; minimumWidth = 0
+                    setPadding(8, 8, 8, 8)
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    setOnClickListener { saveObservation(cond) }
+                })
+            }
+            col.addView(obsRow)
         }
-        col.addView(obsRow)
         col.addView(Button(this).apply { text = "Export observations CSV"; setOnClickListener { exportCsv() } })
         setContentView(root)
         updateStatus("Ready")
         // restore cache
         prefs.getString("cache", null)?.let { parseAndShow(it, cached = true) }
     }
+
+    private fun fmtCoord(v: Double) = String.format(Locale.US, "%.4f", v)
 
     private fun saveLoc() = getSharedPreferences("weather", MODE_PRIVATE).edit()
         .putFloat("lat", lat.toFloat()).putFloat("lon", lon.toFloat()).apply()
@@ -125,14 +138,14 @@ class MainActivity : Activity() {
             .firstNotNullOfOrNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
         if (loc != null) {
             lat = loc.latitude; lon = loc.longitude
-            latInput.setText(lat.toString()); lonInput.setText(lon.toString()); saveLoc(); refresh()
+            latInput.setText(fmtCoord(lat)); lonInput.setText(fmtCoord(lon)); saveLoc(); refresh()
         } else updateStatus("No location fix — enter lat/lon manually")
     }
 
     private fun updateStatus(msg: String) {
         val stale = fetchedAt == 0L || System.currentTimeMillis() - fetchedAt > 2 * 3600_000L
         val whenStr = if (fetchedAt == 0L) "never" else SimpleDateFormat("dd MMM HH:mm", Locale.US).format(Date(fetchedAt))
-        status.text = "$msg\nLat $lat, Lon $lon · fetched $whenStr" + if (stale) " · BASI/STALE (>2h)" else ""
+        status.text = "$msg\nLat ${fmtCoord(lat)}, Lon ${fmtCoord(lon)} · fetched $whenStr" + if (stale) " · BASI/STALE (>2h)" else ""
         status.setTextColor(if (stale) Color.RED else Color.DKGRAY)
     }
 
